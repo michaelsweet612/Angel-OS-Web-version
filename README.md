@@ -4,7 +4,7 @@
 
 **An installable, AI-powered Windows 11 & Windows 10/95-hybrid operating system that runs right in your browser.**
 
-🌐 **[Launch AngelOS-web Live on GitHub Pages →](https://michaelsweet612.github.io/Angel-OS/)** · 📦 **[Download v2.1.0 Portable Offline Bundle (.ZIP) →](https://github.com/michaelsweet612/Angel-OS/releases/download/v2.1.0/Angel-OS-v2.1.0-portable-web.zip)** · 🏷️ **[Releases](https://github.com/michaelsweet612/Angel-OS/releases)**
+🌐 **[Launch AngelOS-web Live on GitHub Pages →](https://michaelsweet612.github.io/Angel-OS/)** · 📦 **[Download v2.2.0 Portable Offline Bundle (.ZIP) →](https://github.com/michaelsweet612/Angel-OS-Web-version/releases/download/v2.2.0/Angel-OS-v2.2.0-portable-web.zip)** · 🏷️ **[Releases](https://github.com/michaelsweet612/Angel-OS-Web-version/releases)**
 
 Built with TypeScript, Express, Vite PWA, Firebase Authentication & Firestore, CheerpJ WebAssembly JVM + Eclipse ECJ, js-dos (DOSBox WASM), Web Audio API synthesis, WebRTC MediaDevices (Camera & Microphone), 16-bit x86 Assembly, Python 3, Bash/PowerShell physical installers, and the Google Gemini API.
 
@@ -16,9 +16,9 @@ Built with TypeScript, Express, Vite PWA, Firebase Authentication & Firestore, C
 
 ## Download & Play Locally
 
-1. **Play Immediately in Your Browser:** Open **[https://michaelsweet612.github.io/Angel-OS/](https://michaelsweet612.github.io/Angel-OS/)** (**AngelOS-web**).
-2. **Download Prebuilt Offline Bundle (`.zip` — v2.1.0):** Download **[`Angel-OS-v2.1.0-portable-web.zip`](https://github.com/michaelsweet612/Angel-OS/releases/download/v2.1.0/Angel-OS-v2.1.0-portable-web.zip)** (or browse **[GitHub Releases](https://github.com/michaelsweet612/Angel-OS/releases)**), unzip it, and run `npx serve .` or `python3 -m http.server 3000` inside the extracted folder to run AngelOS-web locally for personal use. Includes the **`physical-booter/`** bare-metal toolchain, bundled Java programs (`Calc95.jar`, `Snake95.jar`, `AngelPad.jar`, `ecj.jar`), and Java source samples (`java-src/`).
-3. **What's New in v2.1.0:** Unified Windows 95 **Control Center** flyout (**Wi-Fi**, **Display/CRT**, **Volume** + slider, **Battery** + Battery Saver), redesigned two-button system tray with stacked **Notifications + Interactive Mini Calendar** cards, private per-user cloud/local saves with Windows-style first-run setup, and **500+ interactive installable apps** in **Ability to Install**.
+1. **Play Immediately in Your Browser:** Open **[https://michaelsweet612.github.io/Angel-OS/](https://michaelsweet612.github.io/Angel-OS/)** (**AngelOS-web**) on desktop or mobile (portrait and landscape).
+2. **Download Prebuilt Offline Bundle (`.zip` — v2.2.0):** Download **[`Angel-OS-v2.2.0-portable-web.zip`](https://github.com/michaelsweet612/Angel-OS-Web-version/releases/download/v2.2.0/Angel-OS-v2.2.0-portable-web.zip)** (or browse **[GitHub Releases](https://github.com/michaelsweet612/Angel-OS-Web-version/releases)**), unzip it, and run `npx serve .` or `python3 -m http.server 3000` inside the extracted folder to run AngelOS-web locally for personal use. Includes the **`physical-booter/`** bare-metal toolchain, bundled Java programs (`Calc95.jar`, `Snake95.jar`, `AngelPad.jar`, `ecj.jar`), and Java source samples (`java-src/`).
+3. **What's New in v2.2.0:** Full **Mobile Portrait & Landscape Adaptive Shell** with seamless portrait ↔ landscape rotation continuity, dynamic `visualViewport`/`100dvh` and notch safe-area support, scrollable responsive mobile desktop icon grid with single-tap launch, compact adaptive taskbars & side-by-side landscape Calendar/Notifications flyout, finger drawing in **AngelPaint**, touch window dragging/resizing, and mobile-reflowed built-in apps.
 4. **Build Your Own Release Bundle / Run From Source:** Click **`<> Code` → `Download ZIP`** on GitHub (or `git clone`), run `npm install && npm run dev`, or build a fresh offline `.ZIP` bundle via `npm run release:build`.
 
 ---

@@ -599,10 +599,22 @@ function renderDesktopIcons(): void {
       if (el.dataset.justDragged === '1') return;
       container.querySelectorAll('.icon').forEach((i) => i.classList.remove('selected'));
       el.classList.add('selected');
+      if (
+        document.body.classList.contains('os-mobile-mode') ||
+        document.body.classList.contains('os-touch-device')
+      ) {
+        onOpen();
+      }
     });
     el.addEventListener('dblclick', (e) => {
       e.stopPropagation();
       if (el.dataset.justDragged === '1') return;
+      if (
+        document.body.classList.contains('os-mobile-mode') ||
+        document.body.classList.contains('os-touch-device')
+      ) {
+        return;
+      }
       onOpen();
     });
     container.appendChild(el);

@@ -4,6 +4,42 @@ All notable releases of Angel OS are documented here in accordance with the repo
 
 ---
 
+## v2.2.0 — 2026-12-22
+
+### Added
+- **Mobile Portrait & Landscape Adaptive Shell (`index.ts`, `index.css`, `index.html`, `vite.config.ts`):**
+  - Added a live viewport & orientation controller (`getMobileViewportState()`, `syncResponsiveViewportMode()`, `getViewportSize()`) wired to `resize`, `orientationchange`, and `window.visualViewport` resize events that dynamically tracks `--os-vw`/`--os-vh` dimensions and toggles `body.os-mobile-mode`, `body.os-mobile-portrait`, `body.os-mobile-landscape`, and `body.os-touch-device`.
+  - Enabled `viewport-fit=cover` in `index.html`, `orientation: 'any'` in the Vite PWA manifest (`vite.config.ts`), `100dvh` dynamic viewport sizing, `overscroll-behavior: none`, and `env(safe-area-inset-*)` padding across desktop, taskbar, maximized windows, and boot/setup screens.
+- **Continuous Orientation Switching & Auto-Fit Window Lifecycle (`index.ts`, `index.css`):**
+  - Application windows opened on mobile automatically fit the full portrait or landscape workspace (`dataset.mobileAutoMax`) while staying open and seamlessly re-adapting across live portrait ↔ landscape rotations without losing state.
+  - Preserved floating windowed mode via the Maximize/Restore control (`toggleMaximize`), added larger finger-friendly titlebar controls, non-passive touch dragging with `touchcancel` cleanup, `touchstart` focus promotion, and a dedicated `.window-touch-resize-handle` corner grip for restored resizable windows.
+- **Scrollable Mobile Desktop Icon Grid & Single-Tap Launch (`index.ts`, `osForeignRuntime.ts`, `index.css`):**
+  - Switched `#desktop-icons` on mobile viewports to a responsive, vertically scrollable CSS Grid (`.mobile-grid-mode`) that cleanly adapts column counts across portrait and landscape without overlapping icons, and automatically restores saved desktop coordinates (`free-position-mode`) when returning to desktop widths.
+  - Enabled single-tap launching for both built-in desktop icons and foreign runtime icons (`osForeignRuntime.ts`) on mobile/touch devices.
+- **Adaptive Mobile Portrait & Compact Landscape Taskbar + Flyouts (`index.css`, `index.ts`):**
+  - Tailored the portrait taskbar (`52px` + bottom safe area) with a compact search icon button (automatically focusing `#win11-search-input` in the opened Search flyout), scrollable icon-only `#taskbar-apps`, and trimmed tray chrome so all controls stay inside narrow `360px–430px` viewports without overflow.
+  - Added a slim `40px` landscape taskbar maximizing vertical workspace on short mobile landscape displays (`360px–520px` height) and arranged `#tray-calendar-notif-flyout` side-by-side (`flex-direction: row`) in landscape so both Notifications and the Mini Calendar remain completely visible.
+- **Touch Drawing, Sticky Drag, Scrollable Boot/OOBE, & Built-In App Reflow (`index.ts`, `osMegaFeatures.ts`, `index.css`):**
+  - Wired `touchstart`, `touchmove`, `touchend`, and `touchcancel` listeners plus `touch-action: none` to **AngelPaint** (`#paint-canvas`) and touch dragging to custom desktop sticky notes (`osMegaFeatures.ts`), plus `touchstart`/`pointerdown` idle-timer resets.
+  - Made BIOS POST, Windows Boot Manager, OOBE Setup Wizard, Sign-In, and modal backdrops vertically scrollable with responsive padding and button wrapping, and reflowed built-in multi-column app layouts (Browser, Ability to Install, Settings, InstallShield, Hardware Perf, Java Creator, Hockey Cards, Foreign Runtime, Camera) for narrow mobile screens.
+- **Updated `v2.2.0` Portable Offline Release Bundle (`package.json`, `index.html`, `osMegaFeatures.ts`, `README.md`, `.github/workflows/release.yml`):** Packaged `releases/Angel-OS-v2.2.0-portable-web.zip` and updated WINVER and documentation download links to `v2.2.0`.
+
+### Removed
+- **Fixed `100vh`-only desktop and maximized-window sizing (`index.css`):** Replaced static `100vh`/`100vw` bounds on `.desktop` and `.window.maximized` with `100dvh` and live `--os-vh`/`--os-vw` viewport variables.
+- **Absolute pixel `free-position-mode` desktop icon placement on mobile viewports (`index.ts`, `index.css`):** Replaced absolute-positioned icon placement and the hardcoded `Math.max(4, ...)` minimum row floor on small screens with `.mobile-grid-mode` (while keeping `free-position-mode` active on desktop).
+- **Floating welcome sticky note and non-essential desktop taskbar chrome on mobile viewports (`index.css`):** Hid `.desktop-sticky-note`, `.taskbar-divider`, `.taskbar-peek-btn`, inline taskbar app labels, and narrow-portrait Widgets/Angel Pilot/search-field clutter on mobile screens (keeping Widgets, Angel Pilot, and Search accessible via Start Menu and the compact Search trigger).
+- **Native CSS `resize: both` on mobile touch windows (`index.css`):** Disabled desktop corner `resize: both` inside `body.os-mobile-mode` in favor of `.window-touch-resize-handle`.
+- **Superseded `v2.1.0` portable release archive and download references (`releases/Angel-OS-v2.1.0-portable-web.zip`, `README.md`, `index.html`, `osMegaFeatures.ts`):** Replaced with `v2.2.0` build artifacts and links.
+
+### Why Removed
+- **Fixed `100vh`-only sizing:** Mobile browsers include dynamic address/navigation bars inside `100vh`, pushing the bottom taskbar below the fold and clipping window controls when the browser chrome or on-screen keyboard appears.
+- **Absolute pixel icon positioning & 4-row minimum on mobile:** Clamping absolute desktop coordinates into a narrow portrait or short landscape viewport stacked icons on top of one another along the right and bottom edges and blocked touch scrolling.
+- **Floating welcome sticky note & crowded portrait taskbar chrome:** A `265px` top-right floating note obscured most desktop icons on phones, and full desktop search/widget/label chrome exceeded `390px` portrait widths and pushed the system tray off-screen.
+- **Native CSS `resize: both` on mobile:** Mobile touch browsers do not expose a usable drag grip for CSS `resize: both`; replacing it with an explicit touch-event corner grip restores reliable resizing for non-maximized windows.
+- **Superseded `v2.1.0` archive and links:** Retaining `v2.1.0` artifacts and links would distribute a desktop-only build without mobile portrait/landscape support.
+
+---
+
 ## v2.1.0 — 2026-11-26
 
 ### Added

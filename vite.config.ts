@@ -59,6 +59,7 @@ export default defineConfig({
         theme_color: '#0078d4',
         background_color: '#008080',
         display: 'standalone',
+        orientation: 'any',
         start_url: basePath,
         scope: basePath,
         icons: [

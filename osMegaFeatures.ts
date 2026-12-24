@@ -2330,26 +2330,52 @@ function renderAllCustomStickies(): void {
     let dragging = false;
     let ox = 0;
     let oy = 0;
+    const startStickyDrag = (clientX: number, clientY: number) => {
+      dragging = true;
+      ox = clientX - stk.x;
+      oy = clientY - stk.y;
+    };
+    const moveStickyDrag = (clientX: number, clientY: number) => {
+      if (!dragging) return;
+      const vw = window.visualViewport?.width || window.innerWidth;
+      const vh = window.visualViewport?.height || window.innerHeight;
+      stk.x = Math.max(0, Math.min(Math.max(0, vw - 200), clientX - ox));
+      stk.y = Math.max(0, Math.min(Math.max(0, vh - 160), clientY - oy));
+      el.style.left = `${stk.x}px`;
+      el.style.top = `${stk.y}px`;
+    };
+    const endStickyDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      saveStickies();
+      document.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('touchmove', onTouchMove);
+      document.removeEventListener('touchend', endStickyDrag);
+      document.removeEventListener('touchcancel', endStickyDrag);
+    };
+    const onMouseMove = (me: MouseEvent) => moveStickyDrag(me.clientX, me.clientY);
+    const onTouchMove = (te: TouchEvent) => {
+      if (!dragging || te.touches.length === 0) return;
+      te.preventDefault();
+      moveStickyDrag(te.touches[0].clientX, te.touches[0].clientY);
+    };
     hdr.addEventListener('mousedown', (e) => {
       if ((e.target as HTMLElement).tagName === 'BUTTON') return;
-      dragging = true;
-      ox = e.clientX - stk.x;
-      oy = e.clientY - stk.y;
-      const onMove = (me: MouseEvent) => {
-        if (!dragging) return;
-        stk.x = Math.max(0, Math.min(window.innerWidth - 200, me.clientX - ox));
-        stk.y = Math.max(0, Math.min(window.innerHeight - 160, me.clientY - oy));
-        el.style.left = `${stk.x}px`;
-        el.style.top = `${stk.y}px`;
-      };
-      const onUp = () => {
-        dragging = false;
-        saveStickies();
-        document.removeEventListener('mousemove', onMove);
-      };
-      document.addEventListener('mousemove', onMove);
-      document.addEventListener('mouseup', onUp, { once: true });
+      startStickyDrag(e.clientX, e.clientY);
+      document.addEventListener('mousemove', onMouseMove);
+      document.addEventListener('mouseup', endStickyDrag, { once: true });
     });
+    hdr.addEventListener(
+      'touchstart',
+      (e) => {
+        if ((e.target as HTMLElement).tagName === 'BUTTON' || e.touches.length !== 1) return;
+        startStickyDrag(e.touches[0].clientX, e.touches[0].clientY);
+        document.addEventListener('touchmove', onTouchMove, { passive: false });
+        document.addEventListener('touchend', endStickyDrag, { once: true });
+        document.addEventListener('touchcancel', endStickyDrag, { once: true });
+      },
+      { passive: true },
+    );
 
     layer.appendChild(el);
   });
@@ -2818,14 +2844,14 @@ export function initMegaShellFeatures(): void {
   document.getElementById('winver-download-zip-btn')?.addEventListener('click', () => {
     megaBridge?.sfx.playClick();
     const a = document.createElement('a');
-    a.href = '/downloads/Angel-OS-v2.1.0-portable-web.zip';
-    a.download = 'Angel-OS-v2.1.0-portable-web.zip';
+    a.href = '/downloads/Angel-OS-v2.2.0-portable-web.zip';
+    a.download = 'Angel-OS-v2.2.0-portable-web.zip';
     document.body.appendChild(a);
     a.click();
     a.remove();
     pushBalloonToast(
-      'Downloading Angel OS v2.1.0',
-      'Saved Angel-OS-v2.1.0-portable-web.zip (Offline App + Physical Booter + Java Apps).',
+      'Downloading Angel OS v2.2.0',
+      'Saved Angel-OS-v2.2.0-portable-web.zip (Offline App + Physical Booter + Java Apps).',
       '📦',
     );
   });

@@ -1016,18 +1016,96 @@ function getAppDockMeta(appName: string): { icon: string; title: string } {
   };
 }
 
+interface MobileViewportState {
+  vw: number;
+  vh: number;
+  isTouch: boolean;
+  isLandscape: boolean;
+  isMobilePortrait: boolean;
+  isMobileLandscape: boolean;
+  isMobileMode: boolean;
+}
+
+function getViewportSize(): { vw: number; vh: number } {
+  const vw = Math.max(240, Math.round(window.visualViewport?.width || window.innerWidth || 360));
+  const vh = Math.max(240, Math.round(window.visualViewport?.height || window.innerHeight || 640));
+  return { vw, vh };
+}
+
+function getMobileViewportState(): MobileViewportState {
+  const { vw, vh } = getViewportSize();
+  const isTouch =
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+    'ontouchstart' in window ||
+    (navigator.maxTouchPoints || 0) > 0;
+  const isLandscape = vw > vh;
+  const isMobilePortrait = !isLandscape && vw <= 768;
+  const isMobileLandscape = isLandscape && (vh <= 520 || (isTouch && vw <= 960 && vh <= 620));
+  const isMobileMode = isMobilePortrait || isMobileLandscape;
+  return { vw, vh, isTouch, isLandscape, isMobilePortrait, isMobileLandscape, isMobileMode };
+}
+
+let lastViewportMobileMode: boolean | null = null;
+let lastViewportLandscape: boolean | null = null;
+
 function getTaskbarHeightPx(): number {
   return taskbarEl?.offsetHeight || 40;
 }
 
+function syncResponsiveViewportMode(reLayout = true): MobileViewportState {
+  const state = getMobileViewportState();
+  document.documentElement.style.setProperty('--os-vw', `${state.vw}px`);
+  document.documentElement.style.setProperty('--os-vh', `${state.vh}px`);
+
+  document.body.classList.toggle('os-mobile-mode', state.isMobileMode);
+  document.body.classList.toggle('os-mobile-portrait', state.isMobilePortrait);
+  document.body.classList.toggle('os-mobile-landscape', state.isMobileLandscape);
+  document.body.classList.toggle('os-touch-device', state.isTouch);
+
+  const modeChanged = lastViewportMobileMode !== state.isMobileMode;
+  const orientationChanged = lastViewportLandscape !== null && lastViewportLandscape !== state.isLandscape;
+  lastViewportMobileMode = state.isMobileMode;
+  lastViewportLandscape = state.isLandscape;
+
+  if (reLayout) {
+    openApps.forEach(({ windowEl }) => {
+      if (windowEl.style.display === 'none') return;
+      if (state.isMobileMode) {
+        if (windowEl.dataset.mobileUserRestored !== '1' && !windowEl.classList.contains('maximized')) {
+          windowEl.dataset.mobileAutoMax = '1';
+          windowEl.classList.add('maximized');
+        }
+      } else if (modeChanged && windowEl.dataset.mobileAutoMax === '1') {
+        delete windowEl.dataset.mobileAutoMax;
+        windowEl.classList.remove('maximized');
+      }
+      clampWindowToViewport(windowEl, true);
+    });
+
+    if (modeChanged || orientationChanged || state.isMobileMode) {
+      layoutDesktopIcons(false);
+    }
+
+    if (contextMenu && contextMenu.style.display !== 'none') {
+      const curL = parseFloat(contextMenu.style.left || '8') || 8;
+      const curT = parseFloat(contextMenu.style.top || '8') || 8;
+      contextMenu.style.left = `${Math.max(6, Math.min(curL, state.vw - 220))}px`;
+      contextMenu.style.top = `${Math.max(6, Math.min(curT, state.vh - 240))}px`;
+    }
+  }
+
+  return state;
+}
+
 function clampWindowToViewport(windowElement: HTMLDivElement, keepFullInside = false): void {
   if (!windowElement || windowElement.classList.contains('maximized') || windowElement.style.display === 'none') return;
+  const { vw, vh } = getViewportSize();
   const tbH = getTaskbarHeightPx();
   const isTop = systemRegistry.taskbarPosition === 'top';
   const topBound = isTop ? tbH + 4 : 4;
-  const bottomBound = Math.max(topBound + 120, window.innerHeight - (isTop ? 4 : tbH + 4));
-  const availW = Math.max(260, window.innerWidth - 8);
-  const availH = Math.max(190, bottomBound - topBound);
+  const bottomBound = Math.max(topBound + 120, vh - (isTop ? 4 : tbH + 4));
+  const availW = Math.max(220, vw - 8);
+  const availH = Math.max(150, bottomBound - topBound);
 
   if (windowElement.offsetWidth > availW) {
     windowElement.style.width = `${availW}px`;
@@ -1044,13 +1122,13 @@ function clampWindowToViewport(windowElement: HTMLDivElement, keepFullInside = f
   if (Number.isNaN(top)) top = topBound;
 
   if (keepFullInside) {
-    const maxLeft = Math.max(4, window.innerWidth - w - 4);
+    const maxLeft = Math.max(4, vw - w - 4);
     const maxTop = Math.max(topBound, bottomBound - h);
     left = Math.max(4, Math.min(left, maxLeft));
     top = Math.max(topBound, Math.min(top, maxTop));
   } else {
     const minLeft = -(w - 80);
-    const maxLeft = Math.max(4, window.innerWidth - 80);
+    const maxLeft = Math.max(4, vw - 80);
     const maxTop = Math.max(topBound, bottomBound - 36);
     left = Math.max(minLeft, Math.min(left, maxLeft));
     top = Math.max(topBound, Math.min(top, maxTop));
@@ -1246,7 +1324,22 @@ function bringToFront(windowElement: HTMLDivElement): void {
 
 function toggleMaximize(windowElement: HTMLDivElement): void {
   sfx.playClick();
-  windowElement.classList.toggle('maximized');
+  const willMaximize = !windowElement.classList.contains('maximized');
+  windowElement.classList.toggle('maximized', willMaximize);
+  if (getMobileViewportState().isMobileMode) {
+    if (willMaximize) {
+      delete windowElement.dataset.mobileUserRestored;
+      windowElement.dataset.mobileAutoMax = '1';
+    } else {
+      delete windowElement.dataset.mobileAutoMax;
+      windowElement.dataset.mobileUserRestored = '1';
+      clampWindowToViewport(windowElement, true);
+    }
+  } else {
+    delete windowElement.dataset.mobileAutoMax;
+    delete windowElement.dataset.mobileUserRestored;
+    if (!willMaximize) clampWindowToViewport(windowElement, true);
+  }
   bringToFront(windowElement);
 }
 
@@ -1279,6 +1372,13 @@ export async function openApp(appName: string, bypassPkgCheck = false): Promise<
 
   sfx.playWindowOpen();
 
+  const applyMobileFit = (winEl: HTMLDivElement) => {
+    if (getMobileViewportState().isMobileMode && winEl.dataset.mobileUserRestored !== '1') {
+      winEl.dataset.mobileAutoMax = '1';
+      winEl.classList.add('maximized');
+    }
+  };
+
   if (openApps.has(appName)) {
     const appDesk = appDesktopMap.get(appName) || 1;
     if (appDesk !== currentVirtualDesktop) {
@@ -1287,6 +1387,7 @@ export async function openApp(appName: string, bypassPkgCheck = false): Promise<
     }
     minimizedApps.delete(appName);
     windowElement.style.display = 'flex';
+    applyMobileFit(windowElement);
     clampWindowToViewport(windowElement, true);
     bringToFront(windowElement);
     if (appName !== 'sysLogsApp') {
@@ -1307,6 +1408,7 @@ export async function openApp(appName: string, bypassPkgCheck = false): Promise<
   appDesktopMap.set(appName, currentVirtualDesktop);
   openApps.set(appName, { windowEl: windowElement });
   windowElement.style.display = 'flex';
+  applyMobileFit(windowElement);
   clampWindowToViewport(windowElement, true);
   bringToFront(windowElement);
   syncTaskbarDock();
@@ -2029,12 +2131,18 @@ function initSimplePaintApp(windowElement: HTMLDivElement): void {
 
   function getPos(e: MouseEvent | TouchEvent) {
     const rect = canvas.getBoundingClientRect();
-    const clientX = e instanceof MouseEvent ? e.clientX : e.touches[0].clientX;
-    const clientY = e instanceof MouseEvent ? e.clientY : e.touches[0].clientY;
-    return { x: clientX - rect.left, y: clientY - rect.top };
+    if ('touches' in e) {
+      const t = e.touches[0] || e.changedTouches[0];
+      return { x: (t?.clientX || 0) - rect.left, y: (t?.clientY || 0) - rect.top };
+    }
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
 
   function startDrawing(e: MouseEvent | TouchEvent) {
+    if ('touches' in e) {
+      if (e.touches.length !== 1) return;
+      e.preventDefault();
+    }
     const pos = getPos(e);
     saveUndoSnapshot();
 
@@ -2112,6 +2220,10 @@ function initSimplePaintApp(windowElement: HTMLDivElement): void {
   canvas.addEventListener('mousemove', draw);
   canvas.addEventListener('mouseup', stopDrawing);
   canvas.addEventListener('mouseleave', stopDrawing);
+  canvas.addEventListener('touchstart', startDrawing, { passive: false });
+  canvas.addEventListener('touchmove', draw, { passive: false });
+  canvas.addEventListener('touchend', stopDrawing);
+  canvas.addEventListener('touchcancel', stopDrawing);
 
   toolButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -3862,12 +3974,13 @@ function syncSnapGridContextLabel(): void {
 }
 
 function clampDesktopIconCoords(x: number, y: number): { x: number; y: number } {
+  const { vw, vh } = getViewportSize();
   const tbH = getTaskbarHeightPx();
   const isTop = systemRegistry.taskbarPosition === 'top';
   const minX = 8;
   const minY = isTop ? tbH + 8 : 8;
-  const maxX = Math.max(minX, window.innerWidth - 104);
-  const maxY = Math.max(minY, window.innerHeight - (isTop ? 98 : tbH + 98));
+  const maxX = Math.max(minX, vw - 104);
+  const maxY = Math.max(minY, vh - (isTop ? 98 : tbH + 98));
   return {
     x: Math.round(Math.max(minX, Math.min(x, maxX))),
     y: Math.round(Math.max(minY, Math.min(y, maxY))),
@@ -3888,7 +4001,9 @@ function snapDesktopIconCoords(x: number, y: number): { x: number; y: number } {
 function layoutDesktopIcons(resetSaved = false): void {
   const container = document.getElementById('desktop-icons');
   if (!container) return;
-  container.classList.add('free-position-mode');
+  const allIcons = Array.from(container.querySelectorAll<HTMLDivElement>('.icon'));
+  allIcons.forEach((icon) => bindDesktopIconEvents(icon));
+
   if (resetSaved) {
     desktopIconPositions = {};
     try {
@@ -3898,20 +4013,33 @@ function layoutDesktopIcons(resetSaved = false): void {
     }
   }
 
+  const vp = getMobileViewportState();
+  if (vp.isMobileMode) {
+    container.classList.remove('free-position-mode');
+    container.classList.add('mobile-grid-mode');
+    allIcons.forEach((icon) => {
+      icon.style.left = '';
+      icon.style.top = '';
+    });
+    syncSnapGridContextLabel();
+    return;
+  }
+
+  container.classList.remove('mobile-grid-mode');
+  container.classList.add('free-position-mode');
+
   const GRID_X = 108;
   const GRID_Y = 98;
   const PAD_X = 12;
   const tbH = getTaskbarHeightPx();
   const isTop = systemRegistry.taskbarPosition === 'top';
   const PAD_Y = isTop ? tbH + 12 : 12;
-  const availH = Math.max(300, window.innerHeight - tbH - 24);
-  const rowsPerCol = Math.max(4, Math.min(6, Math.floor(availH / GRID_Y)));
+  const availH = Math.max(200, vp.vh - tbH - 24);
+  const rowsPerCol = Math.max(2, Math.min(6, Math.floor(availH / GRID_Y)));
 
-  const allIcons = Array.from(container.querySelectorAll<HTMLDivElement>('.icon'));
   const visibleIcons: HTMLElement[] = [];
   const hiddenIcons: HTMLElement[] = [];
   allIcons.forEach((icon) => {
-    bindDesktopIconEvents(icon);
     if (icon.style.display === 'none') {
       hiddenIcons.push(icon);
     } else {
@@ -4046,8 +4174,10 @@ function bindDesktopIconEvents(icon: HTMLDivElement): void {
   if (icon.dataset.iconBound === '1') return;
   icon.dataset.iconBound = '1';
 
-  // Smooth Mouse & Touch Drag-to-Move for every Desktop App Icon
+  // Smooth Mouse & Touch Drag-to-Move for every Desktop App Icon (Desktop free-position mode)
   const beginIconDrag = (clientX: number, clientY: number) => {
+    const parentGrid = document.getElementById('desktop-icons');
+    if (parentGrid?.classList.contains('mobile-grid-mode')) return;
     const startX = clientX;
     const startY = clientY;
     const origLeft = parseFloat(icon.style.left || '12') || 12;
@@ -4116,6 +4246,7 @@ function bindDesktopIconEvents(icon: HTMLDivElement): void {
     'touchstart',
     (e) => {
       if (e.touches.length !== 1) return;
+      if (document.getElementById('desktop-icons')?.classList.contains('mobile-grid-mode')) return;
       beginIconDrag(e.touches[0].clientX, e.touches[0].clientY);
     },
     { passive: true },
@@ -4129,7 +4260,9 @@ function bindDesktopIconEvents(icon: HTMLDivElement): void {
     if (icon.dataset.justDragged === '1') return;
     document.querySelectorAll<HTMLDivElement>('#desktop-icons .icon').forEach((i) => i.classList.remove('selected'));
     icon.classList.add('selected');
-    if (!systemRegistry.doubleClickIcons) {
+    const vp = getMobileViewportState();
+    const singleTapLaunch = !systemRegistry.doubleClickIcons || vp.isMobileMode || vp.isTouch;
+    if (singleTapLaunch) {
       const appName = icon.getAttribute('data-app');
       if (appName) {
         openApp(appName);
@@ -4143,6 +4276,8 @@ function bindDesktopIconEvents(icon: HTMLDivElement): void {
   icon.addEventListener('dblclick', (e) => {
     e.stopPropagation();
     if (icon.dataset.justDragged === '1') return;
+    const vp = getMobileViewportState();
+    if (vp.isMobileMode || vp.isTouch) return;
     if (systemRegistry.doubleClickIcons) {
       const appName = icon.getAttribute('data-app');
       if (appName) {
@@ -4515,6 +4650,7 @@ function wireWindowChrome(windowElement: HTMLDivElement, idx: number): void {
   const maximizeButton = windowElement.querySelector('.window-maximize') as HTMLDivElement | null;
 
   windowElement.addEventListener('mousedown', () => bringToFront(windowElement), true);
+  windowElement.addEventListener('touchstart', () => bringToFront(windowElement), { capture: true, passive: true });
 
   closeButton?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -4558,14 +4694,15 @@ function wireWindowChrome(windowElement: HTMLDivElement, idx: number): void {
 
     const moveWindowTo = (clientX: number, clientY: number) => {
       if (!isDragging) return;
+      const { vw, vh } = getViewportSize();
       let x = clientX - dragOffsetX;
       let y = clientY - dragOffsetY;
       const tbH = getTaskbarHeightPx();
       const isTop = systemRegistry.taskbarPosition === 'top';
       const minY = isTop ? tbH : 0;
-      const maxY = Math.max(minY, window.innerHeight - (isTop ? 0 : tbH) - 36);
+      const maxY = Math.max(minY, vh - (isTop ? 0 : tbH) - 36);
       const minX = -(windowElement.offsetWidth - 60);
-      const maxXAdjusted = window.innerWidth - 60;
+      const maxXAdjusted = vw - 60;
       x = Math.max(minX, Math.min(x, maxXAdjusted));
       y = Math.max(minY, Math.min(y, maxY));
       windowElement.style.left = `${x}px`;
@@ -4574,7 +4711,9 @@ function wireWindowChrome(windowElement: HTMLDivElement, idx: number): void {
 
     const dragWindow = (e: MouseEvent) => moveWindowTo(e.clientX, e.clientY);
     const dragWindowTouch = (e: TouchEvent) => {
-      if (e.touches.length > 0) moveWindowTo(e.touches[0].clientX, e.touches[0].clientY);
+      if (!isDragging || e.touches.length === 0) return;
+      e.preventDefault();
+      moveWindowTo(e.touches[0].clientX, e.touches[0].clientY);
     };
 
     const stopDragging = () => {
@@ -4583,6 +4722,8 @@ function wireWindowChrome(windowElement: HTMLDivElement, idx: number): void {
       titleBar.style.cursor = 'grab';
       document.removeEventListener('mousemove', dragWindow);
       document.removeEventListener('touchmove', dragWindowTouch);
+      document.removeEventListener('touchend', stopDragging);
+      document.removeEventListener('touchcancel', stopDragging);
     };
 
     titleBar.addEventListener('mousedown', startDragging);
@@ -4601,11 +4742,72 @@ function wireWindowChrome(windowElement: HTMLDivElement, idx: number): void {
         const rect = windowElement.getBoundingClientRect();
         dragOffsetX = e.touches[0].clientX - rect.left;
         dragOffsetY = e.touches[0].clientY - rect.top;
-        document.addEventListener('touchmove', dragWindowTouch, { passive: true });
+        document.addEventListener('touchmove', dragWindowTouch, { passive: false });
         document.addEventListener('touchend', stopDragging, { once: true });
+        document.addEventListener('touchcancel', stopDragging, { once: true });
       },
       { passive: true },
     );
+  }
+
+  // Touch-friendly bottom-right resize handle for restored floating windows on touch/mobile screens
+  if (windowElement.classList.contains('resizable') && !windowElement.querySelector('.window-touch-resize-handle')) {
+    const resizeHandle = document.createElement('div');
+    resizeHandle.className = 'window-touch-resize-handle';
+    resizeHandle.title = 'Drag to resize window';
+    resizeHandle.setAttribute('aria-hidden', 'true');
+    let isResizing = false;
+    let startX = 0;
+    let startY = 0;
+    let startW = 0;
+    let startH = 0;
+
+    const applyResize = (clientX: number, clientY: number) => {
+      if (!isResizing) return;
+      const { vw, vh } = getViewportSize();
+      const tbH = getTaskbarHeightPx();
+      const rect = windowElement.getBoundingClientRect();
+      const maxW = Math.max(240, vw - rect.left - 4);
+      const maxH = Math.max(160, vh - tbH - rect.top - 4);
+      const nextW = Math.max(240, Math.min(maxW, startW + (clientX - startX)));
+      const nextH = Math.max(160, Math.min(maxH, startH + (clientY - startY)));
+      windowElement.style.width = `${Math.round(nextW)}px`;
+      windowElement.style.height = `${Math.round(nextH)}px`;
+    };
+
+    const onResizeTouchMove = (ev: TouchEvent) => {
+      if (!isResizing || ev.touches.length === 0) return;
+      ev.preventDefault();
+      applyResize(ev.touches[0].clientX, ev.touches[0].clientY);
+    };
+
+    const stopResize = () => {
+      if (!isResizing) return;
+      isResizing = false;
+      document.removeEventListener('touchmove', onResizeTouchMove);
+      document.removeEventListener('touchend', stopResize);
+      document.removeEventListener('touchcancel', stopResize);
+    };
+
+    resizeHandle.addEventListener(
+      'touchstart',
+      (ev) => {
+        if (ev.touches.length !== 1 || windowElement.classList.contains('maximized')) return;
+        ev.stopPropagation();
+        isResizing = true;
+        bringToFront(windowElement);
+        startX = ev.touches[0].clientX;
+        startY = ev.touches[0].clientY;
+        startW = windowElement.offsetWidth;
+        startH = windowElement.offsetHeight;
+        document.addEventListener('touchmove', onResizeTouchMove, { passive: false });
+        document.addEventListener('touchend', stopResize, { once: true });
+        document.addEventListener('touchcancel', stopResize, { once: true });
+      },
+      { passive: true },
+    );
+
+    windowElement.appendChild(resizeHandle);
   }
 
   // Cascade initial window positions neatly
@@ -5617,7 +5819,13 @@ taskbarSearchBtn?.addEventListener('click', (e) => {
     searchFlyout.style.display = 'none';
   } else {
     openSearchFlyoutWithQuery(taskbarSearchInput?.value || searchInput?.value || '');
-    taskbarSearchInput?.focus();
+    const inlineVisible =
+      taskbarSearchInput && window.getComputedStyle(taskbarSearchInput).display !== 'none';
+    if (inlineVisible) {
+      taskbarSearchInput.focus();
+    } else {
+      searchInput?.focus();
+    }
   }
 });
 
@@ -6555,6 +6763,7 @@ document.getElementById('start-setup-wizard-btn')?.addEventListener('click', () 
   void signOutActiveAccount(true);
 });
 
+syncResponsiveViewportMode(false);
 applySystemRegistryToOS(true);
 syncStoreDesktopShortcuts();
 syncTaskbarDock();
@@ -6576,17 +6785,32 @@ logHardwareEvent(
   '0x2005',
 );
 pushBalloonToast(
-  'Angel OS v2.0.0 Ready',
-  'Private per-user accounts, 514+ interactive store apps, and hardened browser & taskbar shell active.',
+  'Angel OS v2.2.0 Ready',
+  'Mobile portrait & landscape adaptive shell, private per-user accounts, and 514+ interactive store apps active.',
   '👼',
 );
+
+let orientationSyncTimer: number | null = null;
+const handleViewportOrOrientationChange = () => {
+  syncResponsiveViewportMode(true);
+  if (orientationSyncTimer !== null) window.clearTimeout(orientationSyncTimer);
+  orientationSyncTimer = window.setTimeout(() => {
+    orientationSyncTimer = null;
+    syncResponsiveViewportMode(true);
+  }, 160);
+};
 
 window.addEventListener('angelos:icons-changed', () => {
   layoutDesktopIcons(false);
 });
 window.addEventListener('resize', () => {
-  openApps.forEach((d) => clampWindowToViewport(d.windowEl, true));
-  layoutDesktopIcons(false);
+  syncResponsiveViewportMode(true);
+});
+window.addEventListener('orientationchange', handleViewportOrOrientationChange);
+window.visualViewport?.addEventListener('resize', () => {
+  syncResponsiveViewportMode(true);
 });
 window.addEventListener('mousemove', () => resetIdleTimer(), { passive: true });
 window.addEventListener('keydown', () => resetIdleTimer(), { passive: true });
+window.addEventListener('touchstart', () => resetIdleTimer(), { passive: true });
+window.addEventListener('pointerdown', () => resetIdleTimer(), { passive: true });
